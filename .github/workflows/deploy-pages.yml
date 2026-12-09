@@ -1,4 +1,3 @@
-
 name: Deploy Haganheim to GitHub Pages
 
 on:
@@ -18,33 +17,74 @@ concurrency:
 
 jobs:
   deploy:
+    runs-on: ubuntu-latest
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+
     steps:
-      - name: Repository auschecken
+      - name: Download project files
         uses: actions/checkout@v4
 
-      - name: ZIP zusammensetzen und entpacken
+      - name: Extract Haganheim
         shell: bash
         run: |
           set -euo pipefail
-          cat haganheim_webgl1_fallback.zip.part01 haganheim_webgl1_fallback.zip.part02 > /tmp/haganheim.zip
-          unzip -t /tmp/haganheim.zip
-          mkdir -p _site
-          unzip -q /tmp/haganheim.zip -d /tmp/haganheim
-          cp -a /tmp/haganheim/haganheim_prompt01/. _site/
-          test -f _site/index.html
 
-      - name: GitHub Pages konfigurieren
+          echo "Prüfe ZIP-Dateien..."
+
+          if [ ! -f "haganheim_webgl1_fallback.zip.part01" ]; then
+            echo "FEHLER: Teil 1 fehlt!"
+            exit 1
+          fi
+
+          if [ ! -f "haganheim_webgl1_fallback.zip.part02" ]; then
+            echo "FEHLER: Teil 2 fehlt!"
+            exit 1
+          fi
+
+          echo "Setze ZIP-Teile zusammen..."
+
+          cat haganheim_webgl1_fallback.zip.part01 haganheim_webgl1_fallback.zip.part02 > /tmp/haganheim.zip
+
+          echo "Prüfe ZIP-Archiv..."
+
+          unzip -t /tmp/haganheim.zip
+
+          echo "Erstelle Website-Verzeichnis..."
+
+          mkdir -p site
+
+          echo "Entpacke Haganheim..."
+
+          unzip -q /tmp/haganheim.zip -d /tmp/haganheim
+
+          if [ ! -f "/tmp/haganheim/haganheim_prompt01/index.html" ]; then
+            echo "FEHLER: index.html wurde nicht gefunden!"
+            echo "Inhalt des Archivs:"
+            find /tmp/haganheim -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+
+          echo "Kopiere Spieldateien..."
+
+          cp -a /tmp/haganheim/haganheim_prompt01/. site/
+
+          echo "Prüfe Website..."
+
+          test -f site/index.html
+
+          echo "Haganheim erfolgreich vorbereitet!"
+
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Website bereitstellen
+      - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: site
 
-      - name: Website veröffentlichen
+      - name: Publish website
         id: deployment
         uses: actions/deploy-pages@v4
