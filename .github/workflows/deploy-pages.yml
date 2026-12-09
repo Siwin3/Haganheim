@@ -1,0 +1,50 @@
+
+name: Deploy Haganheim to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: ZIP zusammensetzen und entpacken
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat haganheim_webgl1_fallback.zip.part01 haganheim_webgl1_fallback.zip.part02 > /tmp/haganheim.zip
+          unzip -t /tmp/haganheim.zip
+          mkdir -p _site
+          unzip -q /tmp/haganheim.zip -d /tmp/haganheim
+          cp -a /tmp/haganheim/haganheim_prompt01/. _site/
+          test -f _site/index.html
+
+      - name: GitHub Pages konfigurieren
+        uses: actions/configure-pages@v5
+
+      - name: Website bereitstellen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Website veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4
