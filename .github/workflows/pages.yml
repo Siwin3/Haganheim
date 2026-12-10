@@ -28,45 +28,71 @@ jobs:
       - name: Download project files
         uses: actions/checkout@v4
 
-      - name: Extract Haganheim
+      - name: Prepare Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Assemble, test and build Haganheim
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s nullglob
 
-          echo "Prüfe ZIP-Teile..."
-
-          test -f haganheim_prompt04_startup_fix.zip.part00
-          test -f haganheim_prompt04_startup_fix.zip.part01
-
-          echo "Setze ZIP-Teile zusammen..."
-
-          cat \
-            haganheim_prompt04_startup_fix.zip.part00 \
-            haganheim_prompt04_startup_fix.zip.part01 \
-            > /tmp/haganheim.zip
-
-          echo "Prüfe Archiv..."
-
-          unzip -t /tmp/haganheim.zip
-
-          mkdir -p site
-
-          echo "Entpacke Haganheim..."
-
-          unzip -q /tmp/haganheim.zip -d /tmp/haganheim
-
-          if [ ! -f /tmp/haganheim/haganheim_prompt01/index.html ]; then
-            echo "FEHLER: index.html fehlt!"
-            find /tmp/haganheim -maxdepth 4 -type f | head -100
+          echo "Suche ZIP-Teile von Haganheim..."
+          parts=(haganheim_local_bundle.zip.part*)
+          if [ "${#parts[@]}" -lt 2 ]; then
+            echo "FEHLER: ZIP-Teile fehlen!"
             exit 1
           fi
 
-          echo "Kopiere Spieldateien..."
+          echo "Setze ZIP-Teile zusammen..."
+          cat "${parts[@]}" > "$RUNNER_TEMP/haganheim_local_bundle.zip"
 
-          cp -a /tmp/haganheim/haganheim_prompt01/. site/
+          echo "Prüfe ZIP-Archiv..."
+          unzip -tq "$RUNNER_TEMP/haganheim_local_bundle.zip"
 
-          test -f site/index.html
+          EXTRACT_DIR="$RUNNER_TEMP/haganheim-extracted"
+          SOURCE_DIR="$RUNNER_TEMP/haganheim-source"
+          SITE_DIR="$GITHUB_WORKSPACE/site"
 
+          rm -rf "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
+          mkdir -p "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
+
+          unzip -q "$RUNNER_TEMP/haganheim_local_bundle.zip" -d "$EXTRACT_DIR"
+
+          if [ ! -f "$EXTRACT_DIR/haganheim_prompt01/index.html" ]; then
+            echo "FEHLER: index.html fehlt!"
+            find "$EXTRACT_DIR" -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+
+          cp -a "$EXTRACT_DIR/haganheim_prompt01/." "$SOURCE_DIR/"
+          cd "$SOURCE_DIR"
+
+          echo "Installiere Abhängigkeiten..."
+          npm install --no-audit --no-fund
+
+          echo "Führe Projekt-Tests aus..."
+          npm test
+
+          echo "Erzeuge lokales Browser-Bundle..."
+          npm run build
+
+          test -s "$SOURCE_DIR/assets/bundle/main.js"
+          test -d "$SOURCE_DIR/assets/bundle/chunks"
+
+          echo "Erstelle Website..."
+          cp "$SOURCE_DIR/index.html" "$SITE_DIR/index.html"
+          cp "$SOURCE_DIR/styles.css" "$SITE_DIR/styles.css"
+          cp -a "$SOURCE_DIR/assets" "$SITE_DIR/assets"
+
+          if grep -R -F "https://esm.sh/@babylonjs" "$SITE_DIR/assets/bundle"; then
+            echo "FEHLER: Babylon-CDN-Verweis gefunden!"
+            exit 1
+          fi
+
+          test -s "$SITE_DIR/assets/bundle/main.js"
           echo "Haganheim erfolgreich vorbereitet!"
 
       - name: Configure GitHub Pages
