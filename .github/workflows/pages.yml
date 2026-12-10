@@ -1,5 +1,5 @@
 
-name: Publish Haganheim
+name: Deploy Haganheim to GitHub Pages
 
 on:
   push:
@@ -17,64 +17,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
 
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare website
+        run: |
+          mkdir -p public
+          cp -a . public/
+          rm -rf public/.git
+          rm -rf public/.github
+          rm -rf public/public
+          test -f public/index.html
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
+    runs-on: ubuntu-latest
+
+    needs: build
+
     steps:
-      - name: Download project files
-        uses: actions/checkout@v4
-
-      - name: Extract Haganheim
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "Prüfe ZIP-Teile..."
-
-          test -f haganheim_webgl1_fallback.zip.part01
-          test -f haganheim_webgl1_fallback.zip.part02
-
-          echo "Setze ZIP-Teile zusammen..."
-
-          cat haganheim_webgl1_fallback.zip.part01 haganheim_webgl1_fallback.zip.part02 > /tmp/haganheim.zip
-
-          echo "Prüfe Archiv..."
-
-          unzip -t /tmp/haganheim.zip
-
-          mkdir -p site
-
-          echo "Entpacke Haganheim..."
-
-          unzip -q /tmp/haganheim.zip -d /tmp/haganheim
-
-          if [ ! -f /tmp/haganheim/haganheim_prompt01/index.html ]; then
-            echo "FEHLER: index.html fehlt!"
-            find /tmp/haganheim -maxdepth 3 -type f | head -100
-            exit 1
-          fi
-
-          echo "Kopiere Spieldateien..."
-
-          cp -a /tmp/haganheim/haganheim_prompt01/. site/
-
-          test -f site/index.html
-
-          echo "Haganheim erfolgreich vorbereitet!"
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload website
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-      - name: Publish website
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
