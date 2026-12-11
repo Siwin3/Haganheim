@@ -40,17 +40,23 @@ jobs:
           shopt -s nullglob
 
           echo "Suche ZIP-Teile von Haganheim..."
-          parts=(haganheim_local_bundle.zip.part*)
-          if [ "${#parts[@]}" -lt 2 ]; then
-            echo "FEHLER: ZIP-Teile fehlen!"
+          parts=(haganheim_startup_repair_v2.zip.part*)
+
+          if [ "${#parts[@]}" -ne 2 ]; then
+            echo "FEHLER: Genau zwei ZIP-Teile werden erwartet:"
+            echo "haganheim_startup_repair_v2.zip.part00"
+            echo "haganheim_startup_repair_v2.zip.part01"
             exit 1
           fi
 
+          test -f haganheim_startup_repair_v2.zip.part00
+          test -f haganheim_startup_repair_v2.zip.part01
+
           echo "Setze ZIP-Teile zusammen..."
-          cat "${parts[@]}" > "$RUNNER_TEMP/haganheim_local_bundle.zip"
+          cat "${parts[@]}" > "$RUNNER_TEMP/haganheim_startup_repair_v2.zip"
 
           echo "Prüfe ZIP-Archiv..."
-          unzip -tq "$RUNNER_TEMP/haganheim_local_bundle.zip"
+          unzip -tq "$RUNNER_TEMP/haganheim_startup_repair_v2.zip"
 
           EXTRACT_DIR="$RUNNER_TEMP/haganheim-extracted"
           SOURCE_DIR="$RUNNER_TEMP/haganheim-source"
@@ -59,10 +65,10 @@ jobs:
           rm -rf "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
           mkdir -p "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
 
-          unzip -q "$RUNNER_TEMP/haganheim_local_bundle.zip" -d "$EXTRACT_DIR"
+          unzip -q "$RUNNER_TEMP/haganheim_startup_repair_v2.zip" -d "$EXTRACT_DIR"
 
           if [ ! -f "$EXTRACT_DIR/haganheim_prompt01/index.html" ]; then
-            echo "FEHLER: index.html fehlt!"
+            echo "FEHLER: haganheim_prompt01/index.html fehlt!"
             find "$EXTRACT_DIR" -maxdepth 3 -type f | head -100
             exit 1
           fi
@@ -70,29 +76,37 @@ jobs:
           cp -a "$EXTRACT_DIR/haganheim_prompt01/." "$SOURCE_DIR/"
           cd "$SOURCE_DIR"
 
-          echo "Installiere Abhängigkeiten..."
+          echo "Installiere Babylon.js und Build-Abhängigkeiten..."
           npm install --no-audit --no-fund
 
-          echo "Führe Projekt-Tests aus..."
+          echo "Führe alle Projekt-Regressionstests aus..."
           npm test
 
           echo "Erzeuge lokales Browser-Bundle..."
           npm run build
 
           test -s "$SOURCE_DIR/assets/bundle/main.js"
-          test -d "$SOURCE_DIR/assets/bundle/chunks"
+
+          if ! find "$SOURCE_DIR/assets/bundle/chunks" \
+            -type f -name '*.js' -print -quit | grep -q .; then
+            echo "FEHLER: Lokale JavaScript-Chunks fehlen."
+            exit 1
+          fi
 
           echo "Erstelle Website..."
           cp "$SOURCE_DIR/index.html" "$SITE_DIR/index.html"
           cp "$SOURCE_DIR/styles.css" "$SITE_DIR/styles.css"
           cp -a "$SOURCE_DIR/assets" "$SITE_DIR/assets"
 
-          if grep -R -F "https://esm.sh/@babylonjs" "$SITE_DIR/assets/bundle"; then
-            echo "FEHLER: Babylon-CDN-Verweis gefunden!"
+          if grep -R -E \
+            'https://esm.sh/@babylonjs|cdn.jsdelivr.net|unpkg.com' \
+            "$SITE_DIR"; then
+            echo "FEHLER: Externer Laufzeit-CDN-Verweis gefunden."
             exit 1
           fi
 
           test -s "$SITE_DIR/assets/bundle/main.js"
+
           echo "Haganheim erfolgreich vorbereitet!"
 
       - name: Configure GitHub Pages
@@ -106,3 +120,4 @@ jobs:
       - name: Publish website
         id: deployment
         uses: actions/deploy-pages@v4
+
