@@ -39,17 +39,17 @@ jobs:
           set -euo pipefail
 
           echo "Prüfe beide ZIP-Teile..."
-          test -f haganheim_startup_repair_v3.zip.part00
-          test -f haganheim_startup_repair_v3.zip.part01
+          test -f haganheim_startup_repair_v4.zip.part00
+          test -f haganheim_startup_repair_v4.zip.part01
 
           echo "Setze ZIP-Teile zusammen..."
           cat \
-            haganheim_startup_repair_v3.zip.part00 \
-            haganheim_startup_repair_v3.zip.part01 \
-            > "$RUNNER_TEMP/haganheim_startup_repair_v3.zip"
+            haganheim_startup_repair_v4.zip.part00 \
+            haganheim_startup_repair_v4.zip.part01 \
+            > "$RUNNER_TEMP/haganheim_startup_repair_v4.zip"
 
           echo "Prüfe ZIP-Archiv..."
-          unzip -tq "$RUNNER_TEMP/haganheim_startup_repair_v3.zip"
+          unzip -tq "$RUNNER_TEMP/haganheim_startup_repair_v4.zip"
 
           EXTRACT_DIR="$RUNNER_TEMP/haganheim-extracted"
           SOURCE_DIR="$RUNNER_TEMP/haganheim-source"
@@ -57,7 +57,7 @@ jobs:
 
           rm -rf "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
           mkdir -p "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
-          unzip -q "$RUNNER_TEMP/haganheim_startup_repair_v3.zip" -d "$EXTRACT_DIR"
+          unzip -q "$RUNNER_TEMP/haganheim_startup_repair_v4.zip" -d "$EXTRACT_DIR"
 
           if [ ! -f "$EXTRACT_DIR/haganheim_prompt01/index.html" ]; then
             echo "FEHLER: haganheim_prompt01/index.html fehlt!"
@@ -68,7 +68,7 @@ jobs:
           cp -a "$EXTRACT_DIR/haganheim_prompt01/." "$SOURCE_DIR/"
           cd "$SOURCE_DIR"
 
-          echo "Installiere fest versionierte Projekt-Abhängigkeiten..."
+          echo "Installiere Projekt-Abhängigkeiten..."
           npm install --no-audit --no-fund --no-progress
 
           echo "Führe alle Projekt-Regressionstests aus..."
@@ -92,7 +92,8 @@ jobs:
 
           test -s "$SITE_DIR/index.html"
           test -s "$SITE_DIR/assets/bundle/main.js"
-          echo "Haganheim erfolgreich für GitHub Pages vorbereitet."
+
+          echo "Haganheim erfolgreich vorbereitet!"
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
