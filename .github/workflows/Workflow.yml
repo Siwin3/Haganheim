@@ -1,36 +1,110 @@
-# This is a basic workflow to help you get started with Actions
 
-name: CI
+name: Publish Haganheim
 
-# Controls when the workflow will run
 on:
-  # Triggers the workflow on push or pull request events but only for the "main" branch
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-
-  # Allows you to run this workflow manually from the Actions tab
+    branches:
+      - main
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
-  # This workflow contains a single job called "build"
-  build:
-    # The type of runner that the job will run on
+  deploy:
     runs-on: ubuntu-latest
 
-    # Steps represent a sequence of tasks that will be executed as part of the job
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v4
+      - name: Download project files
+        uses: actions/checkout@v4
 
-      # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: echo Hello, world!
+      - name: Prepare Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-      # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
+      - name: Assemble, test and build Haganheim
+        shell: bash
         run: |
-          echo Add other actions to build,
-          echo test, and deploy your project.
+          set -euo pipefail
+
+          echo "Prüfe beide ZIP-Teile..."
+          test -f haganheim_startup_repair_v5.zip.part00
+          test -f haganheim_startup_repair_v5.zip.part01
+
+          echo "Setze ZIP-Teile zusammen..."
+          cat \
+            haganheim_startup_repair_v5.zip.part00 \
+            haganheim_startup_repair_v5.zip.part01 \
+            > "$RUNNER_TEMP/haganheim_startup_repair_v5.zip"
+
+          echo "Prüfe ZIP-Archiv..."
+          unzip -tq "$RUNNER_TEMP/haganheim_startup_repair_v5.zip"
+
+          EXTRACT_DIR="$RUNNER_TEMP/haganheim-extracted"
+          SOURCE_DIR="$RUNNER_TEMP/haganheim-source"
+          SITE_DIR="$GITHUB_WORKSPACE/site"
+
+          rm -rf "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
+          mkdir -p "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
+
+          unzip -q "$RUNNER_TEMP/haganheim_startup_repair_v5.zip" -d "$EXTRACT_DIR"
+
+          if [ ! -f "$EXTRACT_DIR/haganheim_prompt01/index.html" ]; then
+            echo "FEHLER: haganheim_prompt01/index.html fehlt!"
+            find "$EXTRACT_DIR" -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+
+          cp -a "$EXTRACT_DIR/haganheim_prompt01/." "$SOURCE_DIR/"
+          cd "$SOURCE_DIR"
+
+          echo "Installiere Projekt-Abhängigkeiten..."
+          npm install --no-audit --no-fund --no-progress
+
+          echo "Führe alle Projekt-Regressionstests aus..."
+          npm test
+
+          echo "Erzeuge lokales Browser-Bundle..."
+          npm run build
+
+          echo "Prüfe erzeugte Bundle-Dateien..."
+          test -s "$SOURCE_DIR/assets/bundle/main.js"
+          test -d "$SOURCE_DIR/assets/bundle/chunks"
+
+          CHUNK_FILE="$(find "$SOURCE_DIR/assets/bundle/chunks" \
+            -maxdepth 1 -type f -name '*.js' -print -quit)"
+
+          test -n "$CHUNK_FILE"
+
+          echo "Kopiere Website-Dateien..."
+          cp "$SOURCE_DIR/index.html" "$SITE_DIR/index.html"
+          cp "$SOURCE_DIR/styles.css" "$SITE_DIR/styles.css"
+          cp -a "$SOURCE_DIR/assets" "$SITE_DIR/assets"
+
+          test -s "$SITE_DIR/index.html"
+          test -s "$SITE_DIR/assets/bundle/main.js"
+
+          echo "Haganheim erfolgreich vorbereitet!"
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Publish website
+        id: deployment
+        uses: actions/deploy-pages@v4
