@@ -1,9 +1,12 @@
-name: Publish Haganheim
+name: Haganheim GitHub Pages
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths:
+      - "haganheim_terrain_fullscreen_repair_v9.zip.part00"
+      - "haganheim_terrain_fullscreen_repair_v9.zip.part01"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -12,80 +15,59 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: github-pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
-
+  build-and-deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-
+    runs-on: ubuntu-latest
     steps:
-      - name: Download project files
+      - name: Quell-Repository auschecken
         uses: actions/checkout@v4
 
-      - name: Prepare Node.js
+      - name: Node.js einrichten
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
 
-      - name: Assemble, test and build Haganheim
+      - name: V9-Archiv zusammensetzen und prüfen
         shell: bash
         run: |
           set -euo pipefail
+          test -s haganheim_terrain_fullscreen_repair_v9.zip.part00
+          test -s haganheim_terrain_fullscreen_repair_v9.zip.part01
+          cat \
+            haganheim_terrain_fullscreen_repair_v9.zip.part00 \
+            haganheim_terrain_fullscreen_repair_v9.zip.part01 \
+            > "$RUNNER_TEMP/haganheim_v9.zip"
+          unzip -t "$RUNNER_TEMP/haganheim_v9.zip"
+          mkdir -p "$RUNNER_TEMP/haganheim-source"
+          unzip -q "$RUNNER_TEMP/haganheim_v9.zip" -d "$RUNNER_TEMP/haganheim-source"
+          test -f "$RUNNER_TEMP/haganheim-source/haganheim_prompt01/package.json"
 
-          ARCHIVE_NAME="haganheim_prompt05_wassernetz_v8.zip"
-          PART_00="${ARCHIVE_NAME}.part00"
-          PART_01="${ARCHIVE_NAME}.part01"
-          test -f "$PART_00"
-          test -f "$PART_01"
-
-          cat "$PART_00" "$PART_01" > "$RUNNER_TEMP/$ARCHIVE_NAME"
-          unzip -tq "$RUNNER_TEMP/$ARCHIVE_NAME"
-
-          EXTRACT_DIR="$RUNNER_TEMP/haganheim-extracted"
-          SOURCE_DIR="$RUNNER_TEMP/haganheim-source"
-          SITE_DIR="$GITHUB_WORKSPACE/site"
-          rm -rf "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
-          mkdir -p "$EXTRACT_DIR" "$SOURCE_DIR" "$SITE_DIR"
-          unzip -q "$RUNNER_TEMP/$ARCHIVE_NAME" -d "$EXTRACT_DIR"
-
-          if [ ! -f "$EXTRACT_DIR/haganheim_prompt01/index.html" ]; then
-            echo "FEHLER: haganheim_prompt01/index.html fehlt!"
-            find "$EXTRACT_DIR" -maxdepth 3 -type f | head -100
-            exit 1
-          fi
-
-          cp -a "$EXTRACT_DIR/haganheim_prompt01/." "$SOURCE_DIR/"
-          cd "$SOURCE_DIR"
-
+      - name: Abhängigkeiten installieren, testen und Browser-Bundle bauen
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/haganheim-source/haganheim_prompt01"
           npm install --no-audit --no-fund --no-progress
           npm test
           npm run build
+          test -s assets/bundle/main.js
+          mkdir -p "$GITHUB_WORKSPACE/_site"
+          cp -a . "$GITHUB_WORKSPACE/_site/"
 
-          test -s "$SOURCE_DIR/assets/bundle/main.js"
-          test -d "$SOURCE_DIR/assets/bundle/chunks"
-          CHUNK_FILE="$(find "$SOURCE_DIR/assets/bundle/chunks" -maxdepth 1 -type f -name '*.js' -print -quit)"
-          test -n "$CHUNK_FILE"
-
-          cp "$SOURCE_DIR/index.html" "$SITE_DIR/index.html"
-          cp "$SOURCE_DIR/styles.css" "$SITE_DIR/styles.css"
-          cp -a "$SOURCE_DIR/assets" "$SITE_DIR/assets"
-          test -s "$SITE_DIR/index.html"
-          test -s "$SITE_DIR/assets/bundle/main.js"
-          echo "Haganheim erfolgreich für GitHub Pages vorbereitet."
-
-      - name: Configure GitHub Pages
+      - name: GitHub Pages konfigurieren
         uses: actions/configure-pages@v5
 
-      - name: Upload website
+      - name: Veröffentlichungsdateien hochladen
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: _site
 
-      - name: Publish website
+      - name: Auf GitHub Pages veröffentlichen
         id: deployment
         uses: actions/deploy-pages@v4
