@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "haganheim_terrain_fullscreen_repair_v9.zip.part00"
-      - "haganheim_terrain_fullscreen_repair_v9.zip.part01"
+      - "haganheim_terrain_runtime_repair_v10.zip.part00"
+      - "haganheim_terrain_runtime_repair_v10.zip.part01"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -33,19 +33,19 @@ jobs:
         with:
           node-version: "22"
 
-      - name: V9-Archiv zusammensetzen und prüfen
+      - name: V10-Archiv zusammensetzen und prüfen
         shell: bash
         run: |
           set -euo pipefail
-          test -s haganheim_terrain_fullscreen_repair_v9.zip.part00
-          test -s haganheim_terrain_fullscreen_repair_v9.zip.part01
+          test -s haganheim_terrain_runtime_repair_v10.zip.part00
+          test -s haganheim_terrain_runtime_repair_v10.zip.part01
           cat \
-            haganheim_terrain_fullscreen_repair_v9.zip.part00 \
-            haganheim_terrain_fullscreen_repair_v9.zip.part01 \
-            > "$RUNNER_TEMP/haganheim_v9.zip"
-          unzip -t "$RUNNER_TEMP/haganheim_v9.zip"
+            haganheim_terrain_runtime_repair_v10.zip.part00 \
+            haganheim_terrain_runtime_repair_v10.zip.part01 \
+            > "$RUNNER_TEMP/haganheim_v10.zip"
+          unzip -t "$RUNNER_TEMP/haganheim_v10.zip"
           mkdir -p "$RUNNER_TEMP/haganheim-source"
-          unzip -q "$RUNNER_TEMP/haganheim_v9.zip" -d "$RUNNER_TEMP/haganheim-source"
+          unzip -q "$RUNNER_TEMP/haganheim_v10.zip" -d "$RUNNER_TEMP/haganheim-source"
           test -f "$RUNNER_TEMP/haganheim-source/haganheim_prompt01/package.json"
 
       - name: Abhängigkeiten installieren, testen und Browser-Bundle bauen
@@ -57,6 +57,7 @@ jobs:
           npm test
           npm run build
           test -s assets/bundle/main.js
+          find assets/bundle/chunks -type f -name '*.js' -size +0c | grep -q .
           mkdir -p "$GITHUB_WORKSPACE/_site"
           cp -a . "$GITHUB_WORKSPACE/_site/"
 
