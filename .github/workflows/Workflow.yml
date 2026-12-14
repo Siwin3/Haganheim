@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "haganheim_ci_fix_v11.zip.part00"
-      - "haganheim_ci_fix_v11.zip.part01"
+      - "haganheim_graphics_profiles_v13.zip.part00"
+      - "haganheim_graphics_profiles_v13.zip.part01"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -33,33 +33,44 @@ jobs:
         with:
           node-version: "22"
 
-      - name: V11-Archiv zusammensetzen und prüfen
+      - name: V13-Archiv zusammensetzen und prüfen
         shell: bash
         run: |
-          set -euo pipefail
-          test -s haganheim_ci_fix_v11.zip.part00
-          test -s haganheim_ci_fix_v11.zip.part01
-          cat \
-            haganheim_ci_fix_v11.zip.part00 \
-            haganheim_ci_fix_v11.zip.part01 \
-            > "$RUNNER_TEMP/haganheim_v11.zip"
-          unzip -t "$RUNNER_TEMP/haganheim_v11.zip"
+          set -Eeuo pipefail
+          trap 'status=$?; echo "::error title=Archivprüfung fehlgeschlagen::exit ${status}; Befehl: ${BASH_COMMAND}"; exit "$status"' ERR
+          part00="haganheim_graphics_profiles_v13.zip.part00"
+          part01="haganheim_graphics_profiles_v13.zip.part01"
+          for part in "$part00" "$part01"; do
+            if [[ ! -s "$part" ]]; then
+              echo "Fehlender oder leerer Archivteil: $part" >&2
+              echo "Bitte beide V13-Dateiteile im Repository-Stammverzeichnis ablegen." >&2
+              exit 1
+            fi
+          done
+          cat "$part00" "$part01" > "$RUNNER_TEMP/haganheim_v13.zip"
+          unzip -tq "$RUNNER_TEMP/haganheim_v13.zip"
           mkdir -p "$RUNNER_TEMP/haganheim-source"
-          unzip -q "$RUNNER_TEMP/haganheim_v11.zip" -d "$RUNNER_TEMP/haganheim-source"
-          test -f "$RUNNER_TEMP/haganheim-source/haganheim_prompt01/package.json"
+          unzip -q "$RUNNER_TEMP/haganheim_v13.zip" -d "$RUNNER_TEMP/haganheim-source"
+          project_dir="$RUNNER_TEMP/haganheim-source/haganheim_prompt01"
+          if [[ ! -f "$project_dir/package.json" ]]; then
+            echo "Im Archiv fehlt haganheim_prompt01/package.json." >&2
+            exit 1
+          fi
 
       - name: Abhängigkeiten installieren, testen und Browser-Bundle bauen
         shell: bash
         run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/haganheim-source/haganheim_prompt01"
+          set -Eeuo pipefail
+          trap 'status=$?; echo "::error title=Build fehlgeschlagen::exit ${status}; Befehl: ${BASH_COMMAND}"; exit "$status"' ERR
+          project_dir="$RUNNER_TEMP/haganheim-source/haganheim_prompt01"
+          cd "$project_dir"
           npm install --no-audit --no-fund --no-progress
           npm test
           npm run build
-          test -s assets/bundle/main.js
-          # Do not pipe find into grep -q: grep exits after its first match,
-          # which can close the pipe early and make find fail with EPIPE
-          # under pipefail. Redirect the first match to a file instead.
+          if [[ ! -s assets/bundle/main.js ]]; then
+            echo "Das Browser-Bundle assets/bundle/main.js fehlt oder ist leer." >&2
+            exit 1
+          fi
           chunk_check="$RUNNER_TEMP/haganheim-nonempty-chunk.txt"
           find assets/bundle/chunks -type f -name '*.js' -size +0c -print -quit > "$chunk_check"
           if [[ ! -s "$chunk_check" ]]; then
@@ -68,6 +79,8 @@ jobs:
           fi
           mkdir -p "$GITHUB_WORKSPACE/_site"
           cp -a . "$GITHUB_WORKSPACE/_site/"
+          test -s "$GITHUB_WORKSPACE/_site/index.html"
+          test -s "$GITHUB_WORKSPACE/_site/assets/bundle/main.js"
 
       - name: GitHub Pages konfigurieren
         uses: actions/configure-pages@v5
